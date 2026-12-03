@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coded Lilies — Velvet &amp; Fuzz Botanical Art</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+      color: #f4eef2;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #scene {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background: #000000;
+      cursor: crosshair;
+    }
+
+    .controls {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(14, 12, 16, 0.72);
+      border: 1px solid rgba(255, 220, 238, 0.14);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65);
+      z-index: 10;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      max-width: calc(100vw - 24px);
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .controls.hidden-bar {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(12px);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 215, 235, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f7eef3;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: rgba(255, 95, 160, 0.22);
+      border-color: rgba(255, 165, 210, 0.48);
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn.active {
+      background: rgba(224, 34, 108, 0.34);
+      border-color: rgba(255, 150, 200, 0.58);
+      color: #ffffff;
+    }
+
+    .slider-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 6px;
+      font-size: 11px;
+      color: rgba(244, 232, 240, 0.8);
+    }
+
+    .slider-wrap input[type="range"] {
+      width: 68px;
+      accent-color: #ef4d92;
+      cursor: pointer;
+      height: 4px;
+    }
+
+    .divider {
+      width: 1px;
+      height: 16px;
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .toggle-ui-btn {
+      position: fixed;
+      right: 16px;
+      bottom: 18px;
+      z-index: 11;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 220, 238, 0.16);
+      background: rgba(14, 12, 16, 0.65);
+      color: rgba(247, 238, 243, 0.8);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    .toggle-ui-btn:hover {
+      background: rgba(255, 95, 160, 0.24);
+      color: #ffffff;
+    }
+
+    @media (max-width: 600px) {
+      .controls {
+        bottom: 60px;
+        border-radius: 16px;
+        padding: 8px 10px;
+        gap: 6px;
+      }
+      .divider {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene" aria-label="Coded botanical lilies artwork"></canvas>
+
+  <div class="controls" id="controlsBar" role="toolbar" aria-label="Artwork controls">
+    <button class="btn" id="btnReplay" type="button">Replay Bloom</button>
+    <button class="btn active" id="btnMotion" type="button">Sway: On</button>
+    <button class="btn" id="btnVariation" type="button">New Seed</button>
+    <div class="divider"></div>
+    <label class="slider-wrap" for="glowRange">
+      <span>Glow</span>
+      <input id="glowRange" type="range" min="0.4" max="1.8" step="0.05" value="1.05" />
+    </label>
+    <div class="divider"></div>
+    <button class="btn" id="btnSave" type="button">Save PNG</button>
+  </div>
+
+  <button class="toggle-ui-btn" id="btnToggleUI" type="button" title="Toggle controls" aria-label="Toggle controls">
+    &#9776;
+  </button>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('scene');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const btnReplay = document.getElementById('btnReplay');
+      const btnMotion = document.getElementById('btnMotion');
+      const btnVariation = document.getElementById('btnVariation');
+      const glowRange = document.getElementById('glowRange');
+      const btnSave = document.getElementById('btnSave');
+      const btnToggleUI = document.getElementById('btnToggleUI');
+      const controlsBar = document.getElementById('controlsBar');
+
+      // Generous portrait artboard so no petal or fuzz ever clips
+      const ART_W = 1060;
+      const ART_H = 1260;
+
+      function makeOffscreen() {
+        const c = document.createElement('canvas');
+        c.width = ART_W;
+        c.height = ART_H;
+        return { canvas: c, ctx: c.getContext('2d') };
+      }
+
+      const layerConn = makeOffscreen();    // Horizontal gossamer silk threads
+      const layerFoliage = makeOffscreen(); // Stems, leaves, unopened bud, drooping bell lily
+      const layerLilies = makeOffscreen();  // Three velvet stargazer lilies + speckles + stamens
+      const layerFuzz = makeOffscreen();    // Luminous backlit white/blush cottony fur halo
+
+      let seed = 7331;
+      let motionEnabled = true;
+      let glowMultiplier = 1.05;
+      let uiVisible = true;
+      let animId = null;
+      let bloomProgress = 1.0;
+      let isReplaying = false;
+      let lastTime = 0;
+      let elapsedTime = 0;
+      let dpr = 1;
+
+      const pointer = { x: 0.5, y: 0.5, active: false };
+
+      function createRng(s) {
+        let a = s >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+      }
+
+      function cubicPt(p0, p1, p2, p3, t) {
+        const mt = 1 - t;
+        const mt2 = mt * mt;
+        const t2 = t * t;
+        const x = mt2 * mt * p0[0] + 3 * mt2 * t * p1[0] + 3 * mt * t2 * p2[0] + t2 * t * p3[0];
+        const y = mt2 * mt * p0[1] + 3 * mt2 * t * p1[1] + 3 * mt * t2 * p2[1] + t2 * t * p3[1];
+        const dx = 3 * mt2 * (p1[0] - p0[0]) + 6 * mt * t * (p2[0] - p1[0]) + 3 * t2 * (p3[0] - p2[0]);
+        const dy = 3 * mt2 * (p1[1] - p0[1]) + 6 * mt * t * (p2[1] - p1[1]) + 3 * t2 * (p3[1] - p2[1]);
+        return { x, y, ang: Math.atan2(dy, dx) };
+      }
+
+      // Soft, cottony backlit fuzz halo radiating from petal contours (no hard outline)
+      function drawContourFuzz(fCtx, pts, rng, opts) {
+        const {
+          hairLenMin = 12,
+          hairLenMax = 34,
+          density = 1.9,
+          innerColor = [255, 214, 236],
+          outerColor = [255, 255, 255],
+          alphaBase = 0.24,
+          curl = 0.48,
+          center = null
+        } = opts;
+
+        let cx = 0, cy = 0;
+        if (center) {
+          cx = center[0];
+          cy = center[1];
+        } else {
+          for (let i = 0; i < pts.length; i++) {
+            cx += pts[i].x;
+            cy += pts[i].y;
+          }
+          cx /= pts.length;
+          cy /= pts.length;
+        }
+
+        fCtx.save();
+        fCtx.lineCap = 'round';
+
+        // Soft diffused edge mist (blurs the boundary into the fuzz)
+        fCtx.shadowColor = `rgba(${innerColor[0]},${innerColor[1]},${innerColor[2]},0.65)`;
+        fCtx.shadowBlur = 12;
+        fCtx.strokeStyle = `rgba(${innerColor[0]},${innerColor[1]},${innerColor[2]},${(alphaBase * 0.42).toFixed(3)})`;
+        fCtx.lineWidth = 4.5;
+        fCtx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          if (i === 0) fCtx.moveTo(pts[i].x, pts[i].y);
+          else fCtx.lineTo(pts[i].x, pts[i].y);
+        }
+        fCtx.closePath();
+        fCtx.stroke();
+        fCtx.shadowBlur = 0;
+
+        // Dense feathery backlit fuzz hairs
+        for (let i = 0; i < pts.length; i++) {
+          const p0 = pts[i];
+          const p1 = pts[(i + 1) % pts.length];
+          const segDx = p1.x - p0.x;
+          const segDy = p1.y - p0.y;
+          const segLen = Math.hypot(segDx, segDy);
+          if (segLen < 0.5) continue;
+
+          let nx = -segDy / segLen;
+          let ny = segDx / segLen;
+          const midX = (p0.x + p1.x) * 0.5;
+          const midY = (p0.y + p1.y) * 0.5;
+          if (nx * (midX - cx) + ny * (midY - cy) < 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+
+          const count = Math.max(1, Math.round(segLen * density));
+          for (let k = 0; k < count; k++) {
+            const t = rng();
+            const inset = (rng() - 0.3) * 5.0;
+            const bx = p0.x + segDx * t - nx * inset + (rng() - 0.5) * 2.5;
+            const by = p0.y + segDy * t - ny * inset + (rng() - 0.5) * 2.5;
+
+            const baseAng = Math.atan2(ny, nx) + (rng() - 0.5) * 1.15;
+            const len = lerp(hairLenMin, hairLenMax, Math.pow(rng(), 0.78));
+            const bend = (rng() - 0.5) * curl * len;
+
+            const mx = bx + Math.cos(baseAng) * len * 0.52 - Math.sin(baseAng) * bend;
+            const my = by + Math.sin(baseAng) * len * 0.52 + Math.cos(baseAng) * bend;
+            const ex = bx + Math.cos(baseAng) * len;
+            const ey = by + Math.sin(baseAng) * len;
+
+            const isWhite = rng() > 0.32;
+            const col = isWhite ? outerColor : innerColor;
+            const a = alphaBase * (0.35 + rng() * 0.85);
+
+            fCtx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${a.toFixed(3)})`;
+            fCtx.lineWidth = 0.4 + rng() * 0.85;
+            fCtx.beginPath();
+            fCtx.moveTo(bx, by);
+            fCtx.quadraticCurveTo(mx, my, ex, ey);
+            fCtx.stroke();
+          }
+        }
+
+        fCtx.restore();
+      }
+
+      // 1. Crisp gossamer horizontal silk connecting threads (CONN)
+      function addConn(cCtx, rng) {
+        cCtx.save();
+        cCtx.lineCap = 'round';
+
+        const zones = [
+          // Upper gap between top-left lily & olive bud
+          { x1: 350, x2: 650, y1: 120, y2: 330, count: 65 },
+          // Center horizontal veil bridging left and right lilies
+          { x1: 80, x2: 880, y1: 320, y2: 760, count: 145 },
+          // Lower silk strands around bottom lily and drooping wilted flower
+          { x1: 180, x2: 840, y1: 690, y2: 960, count: 65 }
+        ];
+
+        zones.forEach((z) => {
+          for (let i = 0; i < z.count; i++) {
+            const y = lerp(z.y1, z.y2, rng());
+            const xStart = lerp(z.x1, z.x1 + (z.x2 - z.x1) * 0.32, rng());
+            const xEnd = lerp(z.x2 - (z.x2 - z.x1) * 0.32, z.x2, rng());
+            const tilt = (rng() - 0.5) * 12;
+            const alpha = 0.06 + Math.pow(rng(), 1.5) * 0.28;
+
+            const grad = cCtx.createLinearGradient(xStart, y, xEnd, y + tilt);
+            grad.addColorStop(0, 'rgba(235,235,245,0)');
+            grad.addColorStop(0.2, `rgba(244,240,248,${alpha.toFixed(3)})`);
+            grad.addColorStop(0.8, `rgba(232,240,246,${(alpha * 0.92).toFixed(3)})`);
+            grad.addColorStop(1, 'rgba(235,235,245,0)');
+
+            cCtx.strokeStyle = grad;
+            cCtx.lineWidth = 0.45 + rng() * 0.9;
+            cCtx.beginPath();
+            cCtx.moveTo(xStart, y);
+            cCtx.quadraticCurveTo(
+              (xStart + xEnd) * 0.5,
+              y + tilt * 0.5 + (rng() - 0.5) * 5,
+              xEnd,
+              y + tilt
+            );
+            cCtx.stroke();
+          }
+        });
+
+        cCtx.restore();
+      }
+
+      // 2. Deep dark-green botanical stems & soft background leaves
+      function addStem(gCtx, rng, p0, p1, p2, p3, wStart, wEnd) {
+        gCtx.save();
+        gCtx.lineCap = 'round';
+        const steps = 80;
+        for (let i = 0; i < steps; i++) {
+          const t0 = i / steps;
+          const t1 = (i + 1) / steps;
+          const a = cubicPt(p0, p1, p2, p3, t0);
+          const b = cubicPt(p0, p1, p2, p3, t1);
+          const w = lerp(wStart, wEnd, t0);
+
+          gCtx.strokeStyle = 'rgba(14, 34, 12, 0.94)';
+          gCtx.lineWidth = w * 1.15;
+          gCtx.beginPath();
+          gCtx.moveTo(a.x, a.y);
+          gCtx.lineTo(b.x, b.y);
+          gCtx.stroke();
+
+          gCtx.strokeStyle = 'rgba(42, 82, 24, 0.85)';
+          gCtx.lineWidth = w * 0.68;
+          gCtx.beginPath();
+          gCtx.moveTo(a.x - 1.1, a.y);
+          gCtx.lineTo(b.x - 1.1, b.y);
+          gCtx.stroke();
+
+          gCtx.strokeStyle = 'rgba(98, 142, 44, 0.4)';
+          gCtx.lineWidth = w * 0.22;
+          gCtx.beginPath();
+          gCtx.moveTo(a.x - w * 0.18, a.y);
+          gCtx.lineTo(b.x - w * 0.18, b.y);
+          gCtx.stroke();
+        }
+        gCtx.restore();
+      }
+
+      function addLeaf(gCtx, fCtx, rng, origin, angle, length, maxW, curve) {
+        const p0 = origin;
+        const p1 = [
+          origin[0] + Math.cos(angle) * length * 0.35 + Math.cos(angle + Math.PI / 2) * curve * 0.35,
+          origin[1] + Math.sin(angle) * length * 0.35 + Math.sin(angle + Math.PI / 2) * curve * 0.35
+        ];
+        const p2 = [
+          origin[0] + Math.cos(angle) * length * 0.72 + Math.cos(angle + Math.PI / 2) * curve * 0.85,
+          origin[1] + Math.sin(angle) * length * 0.72 + Math.sin(angle + Math.PI / 2) * curve * 0.85
+        ];
+        const p3 = [
+          origin[0] + Math.cos(angle) * length + Math.cos(angle + Math.PI / 2) * curve,
+          origin[1] + Math.sin(angle) * length + Math.sin(angle + Math.PI / 2) * curve
+        ];
+
+        const leftPts = [];
+        const rightPts = [];
+        const steps = 28;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const pt = cubicPt(p0, p1, p2, p3, u);
+          const w = maxW * Math.sin(Math.pow(u, 0.76) * Math.PI);
+          const nx = -Math.sin(pt.ang);
+          const ny = Math.cos(pt.ang);
+          leftPts.push({ x: pt.x + nx * w, y: pt.y + ny * w });
+          rightPts.push({ x: pt.x - nx * w, y: pt.y - ny * w });
+        }
+        const poly = leftPts.concat(rightPts.reverse());
+
+        gCtx.save();
+        const grad = gCtx.createLinearGradient(p0[0], p0[1], p3[0], p3[1]);
+        grad.addColorStop(0, 'rgba(16, 38, 12, 0.92)');
+        grad.addColorStop(0.55, 'rgba(42, 78, 22, 0.86)');
+        grad.addColorStop(1, 'rgba(76, 118, 36, 0.78)');
+        gCtx.fillStyle = grad;
+        gCtx.beginPath();
+        poly.forEach((pt, idx) => (idx === 0 ? gCtx.moveTo(pt.x, pt.y) : gCtx.lineTo(pt.x, pt.y)));
+        gCtx.closePath();
+        gCtx.fill();
+        gCtx.restore();
+
+        drawContourFuzz(fCtx, poly, rng, {
+          hairLenMin: 4,
+          hairLenMax: 10,
+          density: 0.4,
+          innerColor: [130, 168, 74],
+          outerColor: [204, 224, 174],
+          alphaBase: 0.12
+        });
+      }
+
+      // 3. Vibrant ribbed olive/lime-green unopened bud at top center-right
+      function addBud(gCtx, fCtx, rng, x, y, tiltAng, length, maxW) {
+        const cosA = Math.cos(tiltAng);
+        const sinA = Math.sin(tiltAng);
+        const toW = (lx, ly) => ({
+          x: x + lx * cosA - ly * sinA,
+          y: y + lx * sinA + ly * cosA
+        });
+
+        const left = [];
+        const right = [];
+        const steps = 32;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const w = maxW * Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 0.82) * (1 - 0.14 * u);
+          left.push(toW(u * length, -w));
+          right.push(toW(u * length, w));
+        }
+        const poly = left.concat(right.reverse());
+
+        gCtx.save();
+        const tip = toW(length, 0);
+        const grad = gCtx.createLinearGradient(x, y, tip.x, tip.y);
+        grad.addColorStop(0, '#365814');
+        grad.addColorStop(0.35, '#689622');
+        grad.addColorStop(0.75, '#92be34');
+        grad.addColorStop(1, '#bdd65c');
+
+        gCtx.fillStyle = grad;
+        gCtx.beginPath();
+        poly.forEach((pt, idx) => (idx === 0 ? gCtx.moveTo(pt.x, pt.y) : gCtx.lineTo(pt.x, pt.y)));
+        gCtx.closePath();
+        gCtx.fill();
+
+        for (let r = -3; r <= 3; r++) {
+          const frac = r / 3.4;
+          gCtx.strokeStyle = r % 2 === 0
+            ? 'rgba(32, 58, 12, 0.58)'
+            : 'rgba(184, 218, 82, 0.42)';
+          gCtx.lineWidth = r === 0 ? 2.4 : 1.5;
+          gCtx.beginPath();
+          for (let i = 0; i <= steps; i++) {
+            const u = i / steps;
+            const w = maxW * Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 0.82) * (1 - 0.14 * u);
+            const pt = toW(u * length, frac * w);
+            if (i === 0) gCtx.moveTo(pt.x, pt.y);
+            else gCtx.lineTo(pt.x, pt.y);
+          }
+          gCtx.stroke();
+        }
+        gCtx.restore();
+
+        drawContourFuzz(fCtx, poly, rng, {
+          hairLenMin: 6,
+          hairLenMax: 16,
+          density: 1.25,
+          innerColor: [174, 208, 88],
+          outerColor: [232, 244, 194],
+          alphaBase: 0.24
+        });
+      }
+
+      // 4. Slender drooping / wilted lantern lily at lower right (faded olive-cream & bruised plum)
+      function addWiltedBellLily(gCtx, fCtx, rng, cx, cy, scale) {
+        const petals = [
+          { ang: 1.78, len: 1.06, w: 0.27, bend: 0.36 },
+          { ang: 1.34, len: 1.04, w: 0.27, bend: -0.34 },
+          { ang: 2.02, len: 0.94, w: 0.22, bend: 0.46 },
+          { ang: 1.14, len: 0.92, w: 0.22, bend: -0.44 },
+          { ang: 1.56, len: 1.14, w: 0.30, bend: 0.04 }
+        ];
+
+        petals.forEach((p) => {
+          const len = p.len * scale;
+          const maxW = p.w * scale;
+          const left = [];
+          const right = [];
+          const steps = 26;
+
+          const evalPt = (u, v) => {
+            const bellFlare = Math.sin(u * Math.PI * 0.92) * p.bend * len * 0.42;
+            const lx = Math.cos(p.ang) * u * len - Math.sin(p.ang) * bellFlare;
+            const ly = Math.sin(p.ang) * u * len + Math.cos(p.ang) * bellFlare;
+            const w = maxW * Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 0.85) * (1 - 0.12 * u);
+            const nx = -Math.sin(p.ang);
+            const ny = Math.cos(p.ang);
+            return { x: cx + lx + nx * v * w, y: cy + ly + ny * v * w };
+          };
+
+          for (let i = 0; i <= steps; i++) {
+            const u = i / steps;
+            left.push(evalPt(u, -1));
+            right.push(evalPt(u, 1));
+          }
+          const poly = left.concat(right.reverse());
+          const tip = evalPt(1, 0);
+
+          gCtx.save();
+          const grad = gCtx.createLinearGradient(cx, cy, tip.x, tip.y);
+          grad.addColorStop(0.0, '#444820');
+          grad.addColorStop(0.32, '#8a8e46');
+          grad.addColorStop(0.68, '#a89f62');
+          grad.addColorStop(0.88, '#7a4452');
+          grad.addColorStop(1.0, '#4c202e');
+          gCtx.fillStyle = grad;
+          gCtx.beginPath();
+          poly.forEach((pt, idx) => (idx === 0 ? gCtx.moveTo(pt.x, pt.y) : gCtx.lineTo(pt.x, pt.y)));
+          gCtx.closePath();
+          gCtx.fill();
+
+          gCtx.clip();
+          for (let k = 0; k < 34; k++) {
+            const u = 0.12 + rng() * 0.82;
+            const v = (rng() - 0.5) * 1.45;
+            const a = evalPt(u, v);
+            const b = evalPt(Math.min(1, u + 0.14), v * 0.9);
+            gCtx.strokeStyle = rng() > 0.4
+              ? 'rgba(98, 32, 52, 0.52)'
+              : 'rgba(196, 198, 124, 0.36)';
+            gCtx.lineWidth = 1.1 + rng() * 1.6;
+            gCtx.beginPath();
+            gCtx.moveTo(a.x, a.y);
+            gCtx.lineTo(b.x, b.y);
+            gCtx.stroke();
+          }
+          gCtx.restore();
+
+          drawContourFuzz(fCtx, poly, rng, {
+            hairLenMin: 10,
+            hairLenMax: 26,
+            density: 1.15,
+            innerColor: [212, 208, 182],
+            outerColor: [248, 246, 242],
+            alphaBase: 0.22
+          });
+        });
+      }
+
+      // 5. Deep velvety ruby-crimson Stargazer Lily (no hard outlines — soft backlit fur halo)
+      function addStargazerLily(lCtx, fCtx, rng, cfg) {
+        const { cx, cy, scale, petals, stamens, pistil } = cfg;
+
+        const sorted = [...petals].sort((a, b) => a.layer - b.layer);
+
+        sorted.forEach((p) => {
+          const len = p.len * scale;
+          const maxW = p.w * scale;
+          const ang = p.ang;
+          const curve = (p.curve || 0) * len;
+          const ruffleAmp = (p.ruffle || 0.065) * maxW;
+          const rufflePhase = rng() * Math.PI * 2;
+          const darkShade = p.shade || 1.0;
+
+          function evalPetal(u, v) {
+            const spineDist = u * len;
+            const bendOffset = Math.sin(u * Math.PI * 0.92) * curve * u;
+            const cosA = Math.cos(ang);
+            const sinA = Math.sin(ang);
+            const sx = cx + spineDist * cosA - bendOffset * sinA;
+            const sy = cy + spineDist * sinA + bendOffset * cosA;
+
+            const du = 0.01;
+            const u2 = Math.min(1, u + du);
+            const b2 = Math.sin(u2 * Math.PI * 0.92) * curve * u2;
+            const tx = (u2 - u) * len * cosA - (b2 - bendOffset) * sinA;
+            const ty = (u2 - u) * len * sinA + (b2 - bendOffset) * cosA;
+            const tLen = Math.hypot(tx, ty) || 1;
+            const nx = -ty / tLen;
+            const ny = tx / tLen;
+
+            const belly = Math.pow(Math.sin(Math.pow(u, 0.82) * Math.PI), 0.72);
+            const ruffle = Math.sin(u * 13 + rufflePhase) * ruffleAmp * Math.sin(u * Math.PI);
+            const halfW = maxW * (0.06 * (1 - u) + 0.96 * belly) + ruffle * Math.abs(v);
+
+            return {
+              x: sx + nx * v * halfW,
+              y: sy + ny * v * halfW
+            };
+          }
+
+          const steps = 40;
+          const left = [];
+          const right = [];
+          for (let i = 0; i <= steps; i++) {
+            const u = i / steps;
+            left.push(evalPetal(u, -1));
+            right.push(evalPetal(u, 1));
+          }
+          const poly = left.concat(right.reverse());
+          const tip = evalPetal(1, 0);
+          const mid = evalPetal(0.48, 0);
+
+          lCtx.save();
+          lCtx.beginPath();
+          poly.forEach((pt, idx) => (idx === 0 ? lCtx.moveTo(pt.x, pt.y) : lCtx.lineTo(pt.x, pt.y)));
+          lCtx.closePath();
+
+          // Deep natural contact shadow where overlapping petals meet
+          if (p.layer > 0) {
+            lCtx.shadowColor = 'rgba(14, 0, 8, 0.84)';
+            lCtx.shadowBlur = 22;
+          }
+
+          // Rich ruby-crimson & deep magenta velvet gradient (deeper, less neon)
+          const mainGrad = lCtx.createLinearGradient(cx, cy, tip.x, tip.y);
+          const r1 = Math.round(136 * darkShade);
+          const g1 = Math.round(10 * darkShade);
+          const b1 = Math.round(46 * darkShade);
+          const r2 = Math.round(214 * darkShade);
+          const g2 = Math.round(22 * darkShade);
+          const b2 = Math.round(84 * darkShade);
+          const r3 = Math.round(192 * darkShade);
+          const g3 = Math.round(18 * darkShade);
+          const b3 = Math.round(74 * darkShade);
+          const r4 = Math.round(112 * darkShade);
+          const g4 = Math.round(8 * darkShade);
+          const b4 = Math.round(42 * darkShade);
+
+          mainGrad.addColorStop(0.0, `rgb(${r1},${g1},${b1})`);
+          mainGrad.addColorStop(0.28, `rgb(${r2},${g2},${b2})`);
+          mainGrad.addColorStop(0.75, `rgb(${r3},${g3},${b3})`);
+          mainGrad.addColorStop(1.0, `rgb(${r4},${g4},${b4})`);
+          lCtx.fillStyle = mainGrad;
+          lCtx.fill();
+          lCtx.shadowBlur = 0;
+
+          lCtx.clip();
+
+          // 3D folded petal cross-shading (soft rose-white rim glow, deep velvety shadow fold)
+          const sideL = evalPetal(0.48, -1);
+          const sideR = evalPetal(0.48, 1);
+          const crossGrad = lCtx.createLinearGradient(sideL.x, sideL.y, sideR.x, sideR.y);
+          crossGrad.addColorStop(0.0, 'rgba(255, 206, 228, 0.28)');
+          crossGrad.addColorStop(0.2, 'rgba(235, 62, 124, 0.12)');
+          crossGrad.addColorStop(0.5, 'rgba(58, 2, 22, 0.34)');
+          crossGrad.addColorStop(0.82, 'rgba(235, 58, 118, 0.1)');
+          crossGrad.addColorStop(1.0, 'rgba(255, 206, 228, 0.26)');
+          lCtx.fillStyle = crossGrad;
+          lCtx.fillRect(0, 0, ART_W, ART_H);
+
+          // Soft specular velvet sheen on petal belly
+          const bellyGlow = lCtx.createRadialGradient(mid.x, mid.y, 4, mid.x, mid.y, len * 0.56);
+          bellyGlow.addColorStop(0, `rgba(255, 92, 148, ${(0.24 * darkShade).toFixed(2)})`);
+          bellyGlow.addColorStop(1, 'rgba(220, 20, 80, 0)');
+          lCtx.fillStyle = bellyGlow;
+          lCtx.fillRect(0, 0, ART_W, ART_H);
+
+          // Vibrant lime-chartreuse star-shaped throat & central midrib groove
+          const throatTip = evalPetal(0.46, 0);
+          const throatGrad = lCtx.createLinearGradient(cx, cy, throatTip.x, throatTip.y);
+          throatGrad.addColorStop(0.0, 'rgba(176, 218, 48, 0.98)');
+          throatGrad.addColorStop(0.4, 'rgba(196, 226, 58, 0.84)');
+          throatGrad.addColorStop(0.76, 'rgba(168, 184, 42, 0.28)');
+          throatGrad.addColorStop(1.0, 'rgba(168, 184, 42, 0)');
+
+          lCtx.beginPath();
+          for (let i = 0; i <= 18; i++) {
+            const u = (i / 18) * 0.48;
+            const pt = evalPetal(u, -0.34 * (1 - u / 0.52));
+            if (i === 0) lCtx.moveTo(pt.x, pt.y);
+            else lCtx.lineTo(pt.x, pt.y);
+          }
+          for (let i = 18; i >= 0; i--) {
+            const u = (i / 18) * 0.48;
+            const pt = evalPetal(u, 0.34 * (1 - u / 0.52));
+            lCtx.lineTo(pt.x, pt.y);
+          }
+          lCtx.closePath();
+          lCtx.fillStyle = throatGrad;
+          lCtx.fill();
+
+          // Fine botanical striations & velvet grain
+          lCtx.lineCap = 'round';
+          for (let s = 0; s < 58; s++) {
+            const v = (rng() - 0.5) * 1.88;
+            const uStart = rng() * 0.35;
+            const uEnd = uStart + 0.28 + rng() * 0.55;
+            const a = evalPetal(uStart, v);
+            const b = evalPetal(Math.min(1, uEnd), v * 0.95);
+            const isLight = Math.abs(v) > 0.65 || rng() > 0.58;
+            lCtx.strokeStyle = isLight
+              ? `rgba(255, 134, 184, ${(0.07 + rng() * 0.12).toFixed(3)})`
+              : `rgba(68, 4, 28, ${(0.14 + rng() * 0.2).toFixed(3)})`;
+            lCtx.lineWidth = 0.8 + rng() * 1.5;
+            lCtx.beginPath();
+            lCtx.moveTo(a.x, a.y);
+            lCtx.lineTo(b.x, b.y);
+            lCtx.stroke();
+          }
+
+          // Deep recessed central midrib fold
+          lCtx.strokeStyle = 'rgba(54, 6, 20, 0.54)';
+          lCtx.lineWidth = 2.8;
+          lCtx.beginPath();
+          for (let i = 0; i <= 24; i++) {
+            const pt = evalPetal(i / 24, 0);
+            if (i === 0) lCtx.moveTo(pt.x, pt.y);
+            else lCtx.lineTo(pt.x, pt.y);
+          }
+          lCtx.stroke();
+
+          // Dense organic dark-maroon / blackish-crimson stargazer speckles
+          const speckleCount = Math.round(145 * (len / 210));
+          for (let s = 0; s < speckleCount; s++) {
+            const u = 0.1 + Math.pow(rng(), 0.86) * 0.68;
+            const spread = 0.82 * (1 - Math.max(0, u - 0.45) * 0.68);
+            const v = (rng() - 0.5) * 2 * spread;
+            const pt = evalPetal(u, v);
+            const rx = 1.4 + rng() * 2.5;
+            const ry = 0.9 + rng() * 1.6;
+            const spotAng = ang + (rng() - 0.5) * 0.7;
+
+            lCtx.fillStyle = rng() > 0.25
+              ? `rgba(44, 2, 16, ${(0.72 + rng() * 0.26).toFixed(2)})`
+              : `rgba(88, 6, 30, ${(0.64 + rng() * 0.26).toFixed(2)})`;
+            lCtx.beginPath();
+            lCtx.ellipse(pt.x, pt.y, rx, ry, spotAng, 0, Math.PI * 2);
+            lCtx.fill();
+
+            if (rx > 3.0 && rng() < 0.42) {
+              lCtx.fillStyle = 'rgba(255, 188, 214, 0.36)';
+              lCtx.beginPath();
+              lCtx.arc(pt.x - 0.8, pt.y - 0.8, 0.75, 0, Math.PI * 2);
+              lCtx.fill();
+            }
+          }
+
+          lCtx.restore();
+
+          // Lush backlit cottony white & pale-pink fuzzy fur halo around every petal
+          drawContourFuzz(fCtx, poly, rng, {
+            hairLenMin: 12,
+            hairLenMax: 34,
+            density: 1.85,
+            innerColor: [255, 212, 236],
+            outerColor: [255, 255, 255],
+            alphaBase: 0.23 * (0.76 + 0.24 * darkShade),
+            curl: 0.46,
+            center: [mid.x, mid.y]
+          });
+        });
+
+        // Subtle lime-green throat center glow (softer, botanical)
+        lCtx.save();
+        const centerGlow = lCtx.createRadialGradient(cx, cy, 2, cx, cy, scale * 0.19);
+        centerGlow.addColorStop(0, 'rgba(206, 238, 86, 0.88)');
+        centerGlow.addColorStop(0.55, 'rgba(142, 192, 38, 0.38)');
+        centerGlow.addColorStop(1, 'rgba(142, 192, 38, 0)');
+        lCtx.fillStyle = centerGlow;
+        lCtx.beginPath();
+        lCtx.arc(cx, cy, scale * 0.19, 0, Math.PI * 2);
+        lCtx.fill();
+        lCtx.restore();
+
+        // Curved chartreuse stamens with velvety rusty-orange oval pollen anthers
+        stamens.forEach((st) => {
+          const p0 = [cx, cy];
+          const p3 = [cx + st.dx * scale, cy + st.dy * scale];
+          const midX = (p0[0] + p3[0]) * 0.5 + (st.bendX || 0) * scale;
+          const midY = (p0[1] + p3[1]) * 0.5 + (st.bendY || 0) * scale;
+
+          lCtx.save();
+          lCtx.lineCap = 'round';
+          lCtx.strokeStyle = 'rgba(46, 82, 14, 0.88)';
+          lCtx.lineWidth = 4.4;
+          lCtx.beginPath();
+          lCtx.moveTo(p0[0], p0[1]);
+          lCtx.quadraticCurveTo(midX, midY, p3[0], p3[1]);
+          lCtx.stroke();
+
+          const filGrad = lCtx.createLinearGradient(p0[0], p0[1], p3[0], p3[1]);
+          filGrad.addColorStop(0, '#bee648');
+          filGrad.addColorStop(0.65, '#9ec938');
+          filGrad.addColorStop(1, '#ccb854');
+          lCtx.strokeStyle = filGrad;
+          lCtx.lineWidth = 2.6;
+          lCtx.beginPath();
+          lCtx.moveTo(p0[0], p0[1]);
+          lCtx.quadraticCurveTo(midX, midY, p3[0], p3[1]);
+          lCtx.stroke();
+
+          const antherAng = Math.atan2(p3[1] - midY, p3[0] - midX) + (st.antherTilt || 1.15);
+          const rx = (st.antherSize || 14) * (scale / 220);
+          const ry = rx * 0.45;
+
+          lCtx.translate(p3[0], p3[1]);
+          lCtx.rotate(antherAng);
+
+          const aGrad = lCtx.createRadialGradient(-rx * 0.25, -ry * 0.25, 1, 0, 0, rx * 1.15);
+          aGrad.addColorStop(0, '#de842a');
+          aGrad.addColorStop(0.55, '#ad5214');
+          aGrad.addColorStop(1, '#5e2406');
+          lCtx.fillStyle = aGrad;
+          lCtx.beginPath();
+          lCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          lCtx.fill();
+
+          for (let g = 0; g < 12; g++) {
+            lCtx.fillStyle = rng() > 0.5 ? 'rgba(255, 194, 92, 0.52)' : 'rgba(78, 26, 4, 0.5)';
+            lCtx.beginPath();
+            lCtx.arc((rng() - 0.5) * rx * 1.4, (rng() - 0.5) * ry * 1.3, 1.0, 0, Math.PI * 2);
+            lCtx.fill();
+          }
+          lCtx.restore();
+        });
+
+        // Central pale-green pistil with bulbous olive-green stigma
+        if (pistil) {
+          const p0 = [cx, cy];
+          const p3 = [cx + pistil.dx * scale, cy + pistil.dy * scale];
+          const midX = (p0[0] + p3[0]) * 0.5 + (pistil.bendX || 0) * scale;
+          const midY = (p0[1] + p3[1]) * 0.5 + (pistil.bendY || 0) * scale;
+
+          lCtx.save();
+          lCtx.lineCap = 'round';
+          lCtx.strokeStyle = '#628e22';
+          lCtx.lineWidth = 5.4;
+          lCtx.beginPath();
+          lCtx.moveTo(p0[0], p0[1]);
+          lCtx.quadraticCurveTo(midX, midY, p3[0], p3[1]);
+          lCtx.stroke();
+
+          lCtx.strokeStyle = '#c2e85c';
+          lCtx.lineWidth = 3.0;
+          lCtx.beginPath();
+          lCtx.moveTo(p0[0], p0[1]);
+          lCtx.quadraticCurveTo(midX, midY, p3[0], p3[1]);
+          lCtx.stroke();
+
+          const stGrad = lCtx.createRadialGradient(p3[0] - 2, p3[1] - 2, 1, p3[0], p3[1], 8.5);
+          stGrad.addColorStop(0, '#d8f080');
+          stGrad.addColorStop(0.65, '#7ea232');
+          stGrad.addColorStop(1, '#445e18');
+          lCtx.fillStyle = stGrad;
+          lCtx.beginPath();
+          lCtx.arc(p3[0], p3[1], 7.5, 0, Math.PI * 2);
+          lCtx.fill();
+          lCtx.restore();
+        }
+      }
+
+      function buildScene() {
+        const rng = createRng(seed);
+        [layerConn, layerFoliage, layerLilies, layerFuzz].forEach((l) => {
+          l.ctx.clearRect(0, 0, ART_W, ART_H);
+        });
+
+        const sJit = () => (rng() - 0.5) * 0.04;
+        const ox = 80; // Horizontal centering offset inside 1060px artboard
+
+        // 1. Horizontal gossamer silk threads
+        addConn(layerConn.ctx, rng);
+
+        // 2. Deep dark-green stems & soft background foliage
+        addStem(layerFoliage.ctx, rng, [ox + 475, 1215], [ox + 460, 980], [ox + 420, 700], [ox + 300, 405], 11, 6);
+        addStem(layerFoliage.ctx, rng, [ox + 485, 1215], [ox + 515, 980], [ox + 565, 740], [ox + 630, 520], 10, 6);
+        addStem(layerFoliage.ctx, rng, [ox + 470, 1215], [ox + 430, 1040], [ox + 360, 900], [ox + 310, 790], 10, 5.5);
+        addStem(layerFoliage.ctx, rng, [ox + 495, 1210], [ox + 515, 880], [ox + 535, 500], [ox + 550, 250], 9, 5.0);
+        addStem(layerFoliage.ctx, rng, [ox + 500, 1205], [ox + 565, 1010], [ox + 635, 860], [ox + 678, 745], 8, 4.5);
+
+        addLeaf(layerFoliage.ctx, layerFuzz.ctx, rng, [ox + 465, 940], -2.28, 250, 26, -34);
+        addLeaf(layerFoliage.ctx, layerFuzz.ctx, rng, [ox + 505, 900], -0.92, 235, 25, 32);
+        addLeaf(layerFoliage.ctx, layerFuzz.ctx, rng, [ox + 485, 640], -1.82, 210, 24, -22);
+        addLeaf(layerFoliage.ctx, layerFuzz.ctx, rng, [ox + 525, 600], -1.25, 220, 24, 20);
+
+        // 3. Vibrant ribbed olive/lime-green unopened bud at top center-right
+        addBud(layerFoliage.ctx, layerFuzz.ctx, rng, ox + 545, 272, -1.36 + sJit(), 188, 42);
+
+        // 4. Slender drooping wilted lantern lily at lower right
+        addWiltedBellLily(layerFoliage.ctx, layerFuzz.ctx, rng, ox + 686, 738, 210);
+
+        // 5. Three lush blooming stargazer lilies
+        addStargazerLily(layerLilies.ctx, layerFuzz.ctx, rng, {
+          cx: ox + 245,
+          cy: 396,
+          scale: 252,
+          petals: [
+            { ang: -2.28 + sJit(), len: 0.92, w: 0.34, curve: -0.18, layer: 0, shade: 0.84 },
+            { ang: -1.35 + sJit(), len: 1.04, w: 0.38, curve: 0.14, layer: 1, shade: 0.96 },
+            { ang: 2.38 + sJit(), len: 0.96, w: 0.35, curve: 0.16, layer: 0, shade: 0.82 },
+            { ang: 1.98 + sJit(), len: 0.98, w: 0.36, curve: -0.18, layer: 1, shade: 0.92 },
+            { ang: 0.88 + sJit(), len: 0.96, w: 0.35, curve: 0.24, layer: 2, shade: 0.94 },
+            { ang: -0.26 + sJit(), len: 1.05, w: 0.39, curve: -0.22, layer: 2, shade: 1.0 }
+          ],
+          stamens: [
+            { dx: -0.68, dy: -0.24, bendX: -0.08, bendY: 0.12, antherSize: 15, antherTilt: 0.8 },
+            { dx: -0.78, dy: -0.02, bendX: -0.1, bendY: 0.08, antherSize: 16, antherTilt: 1.2 },
+            { dx: -0.58, dy: -0.44, bendX: -0.04, bendY: 0.08, antherSize: 14, antherTilt: 0.5 },
+            { dx: -0.66, dy: 0.22, bendX: -0.12, bendY: 0.04, antherSize: 15, antherTilt: 1.5 },
+            { dx: -0.46, dy: 0.32, bendX: -0.08, bendY: 0.04, antherSize: 14, antherTilt: 1.7 }
+          ],
+          pistil: { dx: -0.86, dy: -0.34, bendX: -0.12, bendY: 0.08 }
+        });
+
+        addStargazerLily(layerLilies.ctx, layerFuzz.ctx, rng, {
+          cx: ox + 648,
+          cy: 520,
+          scale: 274,
+          petals: [
+            { ang: -1.66 + sJit(), len: 1.12, w: 0.41, curve: -0.14, layer: 1, shade: 1.0 },
+            { ang: -0.68 + sJit(), len: 0.94, w: 0.35, curve: 0.18, layer: 0, shade: 0.86 },
+            { ang: 0.08 + sJit(), len: 0.92, w: 0.36, curve: -0.16, layer: 1, shade: 0.94 },
+            { ang: 1.02 + sJit(), len: 0.98, w: 0.37, curve: 0.16, layer: 2, shade: 0.96 },
+            { ang: 2.18 + sJit(), len: 1.04, w: 0.38, curve: -0.18, layer: 2, shade: 0.98 },
+            { ang: 3.04 + sJit(), len: 1.06, w: 0.39, curve: 0.16, layer: 1, shade: 0.95 }
+          ],
+          stamens: [
+            { dx: 0.56, dy: -0.26, bendX: 0.08, bendY: -0.06, antherSize: 16, antherTilt: 1.1 },
+            { dx: 0.68, dy: -0.08, bendX: 0.1, bendY: 0.04, antherSize: 17, antherTilt: 1.4 },
+            { dx: 0.64, dy: 0.16, bendX: 0.08, bendY: 0.08, antherSize: 16, antherTilt: 1.6 },
+            { dx: 0.42, dy: 0.28, bendX: 0.06, bendY: 0.1, antherSize: 15, antherTilt: 1.8 },
+            { dx: 0.38, dy: -0.34, bendX: 0.06, bendY: -0.06, antherSize: 15, antherTilt: 0.7 }
+          ],
+          pistil: { dx: 0.76, dy: 0.04, bendX: 0.12, bendY: 0.06 }
+        });
+
+        addStargazerLily(layerLilies.ctx, layerFuzz.ctx, rng, {
+          cx: ox + 295,
+          cy: 785,
+          scale: 258,
+          petals: [
+            { ang: -1.42 + sJit(), len: 0.92, w: 0.36, curve: 0.18, layer: 0, shade: 0.90 },
+            { ang: -0.26 + sJit(), len: 1.12, w: 0.36, curve: 0.28, layer: 2, shade: 0.98 },
+            { ang: 0.68 + sJit(), len: 0.92, w: 0.36, curve: -0.18, layer: 1, shade: 0.94 },
+            { ang: 1.72 + sJit(), len: 0.88, w: 0.35, curve: 0.14, layer: 0, shade: 0.82 },
+            { ang: 2.86 + sJit(), len: 1.02, w: 0.37, curve: -0.24, layer: 2, shade: 0.96 },
+            { ang: -2.42 + sJit(), len: 0.92, w: 0.34, curve: 0.16, layer: 0, shade: 0.84 }
+          ],
+          stamens: [
+            { dx: -0.56, dy: 0.24, bendX: -0.08, bendY: 0.12, antherSize: 16, antherTilt: 0.9 },
+            { dx: -0.44, dy: 0.44, bendX: -0.08, bendY: 0.1, antherSize: 16, antherTilt: 1.3 },
+            { dx: -0.18, dy: 0.56, bendX: -0.04, bendY: 0.1, antherSize: 16, antherTilt: 1.6 },
+            { dx: 0.02, dy: 0.46, bendX: 0.02, bendY: 0.1, antherSize: 15, antherTilt: 1.8 },
+            { dx: -0.68, dy: 0.08, bendX: -0.1, bendY: 0.08, antherSize: 15, antherTilt: 0.6 }
+          ],
+          pistil: { dx: -0.48, dy: 0.66, bendX: -0.1, bendY: 0.12 }
+        });
+      }
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        canvas.style.width = w + 'px';
+        canvas.style.height = h + 'px';
+      }
+
+      function render(now) {
+        if (!lastTime) lastTime = now;
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        if (motionEnabled) elapsedTime += dt;
+        if (isReplaying) {
+          bloomProgress = Math.min(1.0, bloomProgress + dt * 0.42);
+          if (bloomProgress >= 1.0) isReplaying = false;
+        }
+
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+
+        const scale = Math.min((w * 0.96) / ART_W, (h * 0.96) / ART_H);
+        const drawW = ART_W * scale;
+        const drawH = ART_H * scale;
+        const baseX = (w - drawW) * 0.5;
+        const baseY = (h - drawH) * 0.5;
+
+        const swayX = motionEnabled ? Math.sin(elapsedTime * 0.85) * 4.5 : 0;
+        const swayY = motionEnabled ? Math.cos(elapsedTime * 0.65) * 2.5 : 0;
+        const swayRot = motionEnabled ? Math.sin(elapsedTime * 0.72) * 0.008 : 0;
+        const ptrX = pointer.active ? (pointer.x - 0.5) * 14 : 0;
+        const ptrY = pointer.active ? (pointer.y - 0.5) * 10 : 0;
+
+        const aConn = clamp(bloomProgress / 0.35, 0, 1);
+        const aFoliage = clamp((bloomProgress - 0.12) / 0.38, 0, 1);
+        const aLilies = clamp((bloomProgress - 0.28) / 0.44, 0, 1);
+        const aFuzz = clamp((bloomProgress - 0.45) / 0.55, 0, 1);
+
+        const cx = w * 0.5 + swayX * 0.4;
+        const cy = h * 0.48 + swayY * 0.4;
+        const bgGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(drawW, drawH) * 0.56);
+        bgGrad.addColorStop(0, `rgba(110, 12, 48, ${(0.11 * glowMultiplier * aLilies).toFixed(3)})`);
+        bgGrad.addColorStop(0.55, `rgba(38, 10, 24, ${(0.04 * glowMultiplier * aLilies).toFixed(3)})`);
+        bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        function blit(off, alpha, swayMult, additive) {
+          if (alpha <= 0.005) return;
+          ctx.save();
+          ctx.globalAlpha = clamp(alpha, 0, 1);
+          ctx.globalCompositeOperation = additive ? 'lighter' : 'source-over';
+          const pivotX = baseX + drawW * 0.5;
+          const pivotY = baseY + drawH * 0.94;
+          ctx.translate(pivotX + (swayX + ptrX) * swayMult, pivotY + (swayY + ptrY) * swayMult);
+          ctx.rotate(swayRot * swayMult);
+          const zoom = isReplaying ? 0.94 + 0.06 * alpha : 1.0;
+          ctx.scale(zoom, zoom);
+          ctx.drawImage(off.canvas, -drawW * 0.5, -drawH * 0.94, drawW, drawH);
+          ctx.restore();
+        }
+
+        const shimmer = motionEnabled ? 0.94 + 0.08 * Math.sin(elapsedTime * 2.1) : 1.0;
+
+        blit(layerConn, aConn * (0.9 * glowMultiplier), 0.35, true);
+        blit(layerFoliage, aFoliage, 0.75, false);
+        blit(layerLilies, aLilies, 1.0, false);
+        blit(layerFuzz, aFuzz * Math.min(1, 0.9 * glowMultiplier * shimmer), 1.02, true);
+        if (glowMultiplier > 1.05) {
+          blit(layerFuzz, aFuzz * ((glowMultiplier - 1.0) * 0.65 * shimmer), 1.02, true);
+        }
+
+        animId = requestAnimationFrame(render);
+      }
+
+      btnReplay.addEventListener('click', () => {
+        bloomProgress = 0.0;
+        isReplaying = true;
+      });
+
+      btnMotion.addEventListener('click', () => {
+        motionEnabled = !motionEnabled;
+        btnMotion.textContent = motionEnabled ? 'Sway: On' : 'Sway: Off';
+        btnMotion.classList.toggle('active', motionEnabled);
+      });
+
+      btnVariation.addEventListener('click', () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        buildScene();
+        bloomProgress = 0.0;
+        isReplaying = true;
+      });
+
+      glowRange.addEventListener('input', (e) => {
+        glowMultiplier = parseFloat(e.target.value) || 1.0;
+      });
+
+      btnSave.addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.download = 'coded-lilies.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      });
+
+      btnToggleUI.addEventListener('click', () => {
+        uiVisible = !uiVisible;
+        controlsBar.classList.toggle('hidden-bar', !uiVisible);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        pointer.x = e.clientX / Math.max(1, window.innerWidth);
+        pointer.y = e.clientY / Math.max(1, window.innerHeight);
+        pointer.active = true;
+      });
+
+      canvas.addEventListener('pointerleave', () => {
+        pointer.active = false;
+      });
+
+      window.addEventListener('resize', resize);
+
+      resize();
+      buildScene();
+      if (animId) cancelAnimationFrame(animId);
+      animId = requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
