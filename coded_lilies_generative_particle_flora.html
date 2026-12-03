@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coded Lilies — Generative Particle Flora</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+      color: #f4eef2;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #scene {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background: #000000;
+      cursor: crosshair;
+    }
+
+    .controls {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(14, 12, 16, 0.72);
+      border: 1px solid rgba(255, 220, 238, 0.14);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65);
+      z-index: 10;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      max-width: calc(100vw - 24px);
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .controls.hidden-bar {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(12px);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 215, 235, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f7eef3;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: rgba(255, 110, 175, 0.18);
+      border-color: rgba(255, 165, 210, 0.45);
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn.active {
+      background: rgba(232, 44, 125, 0.28);
+      border-color: rgba(255, 150, 200, 0.55);
+      color: #ffffff;
+    }
+
+    .slider-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 6px;
+      font-size: 11px;
+      color: rgba(244, 232, 240, 0.78);
+    }
+
+    .slider-wrap input[type="range"] {
+      width: 68px;
+      accent-color: #f05a9e;
+      cursor: pointer;
+      height: 4px;
+    }
+
+    .divider {
+      width: 1px;
+      height: 16px;
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .toggle-ui-btn {
+      position: fixed;
+      right: 16px;
+      bottom: 18px;
+      z-index: 11;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 220, 238, 0.16);
+      background: rgba(14, 12, 16, 0.65);
+      color: rgba(247, 238, 243, 0.8);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    .toggle-ui-btn:hover {
+      background: rgba(255, 110, 175, 0.22);
+      color: #ffffff;
+    }
+
+    @media (max-width: 600px) {
+      .controls {
+        bottom: 60px;
+        border-radius: 16px;
+        padding: 8px 10px;
+        gap: 6px;
+      }
+      .divider {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene" aria-label="Generative particle lilies artwork"></canvas>
+
+  <div class="controls" id="controlsBar" role="toolbar" aria-label="Artwork controls">
+    <button class="btn" id="btnReplay" type="button">Replay Bloom</button>
+    <button class="btn active" id="btnMotion" type="button">Sway: On</button>
+    <button class="btn" id="btnVariation" type="button">New Seed</button>
+    <div class="divider"></div>
+    <label class="slider-wrap" for="glowRange">
+      <span>Glow</span>
+      <input id="glowRange" type="range" min="0.4" max="1.8" step="0.05" value="1.05" />
+    </label>
+    <div class="divider"></div>
+    <button class="btn" id="btnSave" type="button">Save PNG</button>
+  </div>
+
+  <button class="toggle-ui-btn" id="btnToggleUI" type="button" title="Toggle controls" aria-label="Toggle controls">
+    &#9776;
+  </button>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('scene');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const btnReplay = document.getElementById('btnReplay');
+      const btnMotion = document.getElementById('btnMotion');
+      const btnVariation = document.getElementById('btnVariation');
+      const glowRange = document.getElementById('glowRange');
+      const btnSave = document.getElementById('btnSave');
+      const btnToggleUI = document.getElementById('btnToggleUI');
+      const controlsBar = document.getElementById('controlsBar');
+
+      let seed = 4219;
+      let motionEnabled = true;
+      let glowMultiplier = 1.05;
+      let uiVisible = true;
+      let animId = null;
+      let bloomProgress = 1.0;
+      let isReplaying = false;
+      let lastTime = 0;
+      let elapsedTime = 0;
+
+      const pointer = { x: 0.5, y: 0.5, active: false };
+
+      const DESIGN_W = 1000;
+      const DESIGN_H = 1000;
+      let viewScale = 1;
+      let viewOffsetX = 0;
+      let viewOffsetY = 0;
+      let dpr = 1;
+
+      function createRng(s) {
+        let a = s >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // Batched layer buckets: each bucket maps a quantized style key to an array of strokes
+      // so the entire 18,000+ fiber scene draws in ~60 GPU-friendly ctx.stroke() calls.
+      function createLayer() {
+        return { groups: new Map() };
+      }
+
+      const CONN = createLayer();    // Faint horizontal connecting streaks behind flowers
+      const BACK = createLayer();    // Stems, leaves, bud, drooping wilted lily
+      const PETALS = createLayer();  // Blooming lily petals + dark speckles
+      const GLOW = createLayer();    // Additive wispy white & pale-pink luminous outlines
+      const STAMENS = createLayer(); // Yellow-green filaments, anthers & throat highlights
+
+      function quantizeChannel(v, step) {
+        return Math.min(255, Math.max(0, Math.round(v / step) * step));
+      }
+
+      function put(layer, item) {
+        const qr = quantizeChannel(item.r, 18);
+        const qg = quantizeChannel(item.g, 18);
+        const qb = quantizeChannel(item.b, 18);
+        const qa = Math.max(0.04, Math.min(1, Math.round(item.a * 12) / 12));
+        const qw = Math.max(0.6, Math.round(item.w * 2) / 2);
+        const key = `${qr},${qg},${qb}|${qa.toFixed(2)}|${qw.toFixed(1)}`;
+        let group = layer.groups.get(key);
+        if (!group) {
+          group = { r: qr, g: qg, b: qb, a: qa, w: qw, items: [] };
+          layer.groups.set(key, group);
+        }
+        group.items.push(item);
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+      }
+
+      function mixColor(c1, c2, t) {
+        return [
+          lerp(c1[0], c2[0], t),
+          lerp(c1[1], c2[1], t),
+          lerp(c1[2], c2[2], t)
+        ];
+      }
+
+      function cubicBezier(p0, p1, p2, p3, t) {
+        const mt = 1 - t;
+        const mt2 = mt * mt;
+        const t2 = t * t;
+        const x = mt2 * mt * p0[0] + 3 * mt2 * t * p1[0] + 3 * mt * t2 * p2[0] + t2 * t * p3[0];
+        const y = mt2 * mt * p0[1] + 3 * mt2 * t * p1[1] + 3 * mt * t2 * p2[1] + t2 * t * p3[1];
+        const dx = 3 * mt2 * (p1[0] - p0[0]) + 6 * mt * t * (p2[0] - p1[0]) + 3 * t2 * (p3[0] - p2[0]);
+        const dy = 3 * mt2 * (p1[1] - p0[1]) + 6 * mt * t * (p2[1] - p1[1]) + 3 * t2 * (p3[1] - p2[1]);
+        return { x, y, ang: Math.atan2(dy, dx) };
+      }
+
+      // Faint horizontal white/light-gray connecting streaks spanning across the middle
+      function addConnStreaks(rng) {
+        const bandCount = 38;
+        for (let b = 0; b < bandCount; b++) {
+          const baseY = 410 + (rng() - 0.5) * 310;
+          const xStart = 70 + rng() * 150;
+          const xEnd = 780 + rng() * 165;
+          const segs = 34 + Math.floor(rng() * 28);
+          const waveAmp = 3 + rng() * 11;
+          const waveFreq = 0.004 + rng() * 0.005;
+          const phase = rng() * Math.PI * 2;
+          const alphaBase = 0.045 + rng() * 0.075;
+          const tint = rng() > 0.3 ? [232, 236, 244] : [245, 224, 236];
+
+          for (let i = 0; i < segs; i++) {
+            const t = i / (segs - 1);
+            const x = lerp(xStart, xEnd, t) + (rng() - 0.5) * 14;
+            const y = baseY + Math.sin(x * waveFreq + phase) * waveAmp + (rng() - 0.5) * 4;
+            const edgeFade = Math.sin(t * Math.PI);
+            put(CONN, {
+              x,
+              y,
+              len: 16 + rng() * 36,
+              ang: (rng() - 0.5) * 0.07,
+              w: 0.6 + rng() * 0.7,
+              r: tint[0],
+              g: tint[1],
+              b: tint[2],
+              a: alphaBase * edgeFade,
+              sway: 0.25 + rng() * 0.4,
+              phase: rng() * Math.PI * 2,
+              delay: 0.03 + t * 0.22
+            });
+          }
+        }
+      }
+
+      // Softly rendered olive-green stem along a cubic Bezier curve
+      function addStem(rng, p0, p1, p2, p3, thicknessStart, thicknessEnd, swayFactor) {
+        const steps = 115;
+        const darkOlive = [46, 58, 28];
+        const midOlive = [88, 104, 52];
+        const lightOlive = [128, 146, 76];
+
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const pt = cubicBezier(p0, p1, p2, p3, t);
+          const nx = -Math.sin(pt.ang);
+          const ny = Math.cos(pt.ang);
+          const halfW = lerp(thicknessStart, thicknessEnd, t);
+
+          for (let f = 0; f < 6; f++) {
+            const v = (rng() - 0.5) * 2;
+            const px = pt.x + nx * v * halfW + (rng() - 0.5) * 1.4;
+            const py = pt.y + ny * v * halfW + (rng() - 0.5) * 1.4;
+            const col = v > 0.12
+              ? mixColor(midOlive, lightOlive, rng())
+              : mixColor(darkOlive, midOlive, rng());
+            put(BACK, {
+              x: px,
+              y: py,
+              len: 6 + rng() * 11,
+              ang: pt.ang + (rng() - 0.5) * 0.14,
+              w: 0.9 + rng() * 1.1,
+              r: col[0],
+              g: col[1],
+              b: col[2],
+              a: 0.28 + rng() * 0.32,
+              sway: swayFactor * (0.15 + 0.85 * t),
+              phase: t * 2.0,
+              delay: 0.02 + t * 0.22
+            });
+          }
+
+          if (i % 3 === 0) {
+            put(GLOW, {
+              x: pt.x + nx * halfW * 0.8,
+              y: pt.y + ny * halfW * 0.8,
+              len: 6 + rng() * 8,
+              ang: pt.ang,
+              w: 0.6,
+              r: 180,
+              g: 202,
+              b: 128,
+              a: 0.11,
+              sway: swayFactor * (0.15 + 0.85 * t),
+              phase: t * 2.0,
+              delay: 0.06 + t * 0.22
+            });
+          }
+        }
+      }
+
+      // Narrow pointed olive-green lily leaf
+      function addLeaf(rng, origin, angle, length, maxWidth, curveAmount, swayFactor) {
+        const p0 = origin;
+        const p1 = [
+          origin[0] + Math.cos(angle) * length * 0.35 + Math.cos(angle + Math.PI / 2) * curveAmount * 0.35,
+          origin[1] + Math.sin(angle) * length * 0.35 + Math.sin(angle + Math.PI / 2) * curveAmount * 0.35
+        ];
+        const p2 = [
+          origin[0] + Math.cos(angle) * length * 0.72 + Math.cos(angle + Math.PI / 2) * curveAmount * 0.85,
+          origin[1] + Math.sin(angle) * length * 0.72 + Math.sin(angle + Math.PI / 2) * curveAmount * 0.85
+        ];
+        const p3 = [
+          origin[0] + Math.cos(angle) * length + Math.cos(angle + Math.PI / 2) * curveAmount,
+          origin[1] + Math.sin(angle) * length + Math.sin(angle + Math.PI / 2) * curveAmount
+        ];
+
+        const darkLeaf = [42, 54, 24];
+        const midLeaf = [80, 98, 48];
+        const tipLeaf = [124, 142, 74];
+
+        for (let i = 0; i < 260; i++) {
+          const u = Math.pow(rng(), 0.92);
+          const v = (rng() - 0.5) * 2;
+          const pt = cubicBezier(p0, p1, p2, p3, u);
+          const widthAtU = maxWidth * Math.sin(Math.pow(u, 0.78) * Math.PI);
+          const nx = -Math.sin(pt.ang);
+          const ny = Math.cos(pt.ang);
+          const px = pt.x + nx * v * widthAtU;
+          const py = pt.y + ny * v * widthAtU;
+
+          const edgeDist = Math.abs(v);
+          const baseCol = mixColor(darkLeaf, midLeaf, u * 0.65 + (1 - edgeDist) * 0.35);
+          const col = mixColor(baseCol, tipLeaf, edgeDist * 0.45 + u * 0.25);
+
+          put(BACK, {
+            x: px,
+            y: py,
+            len: 5 + rng() * 11,
+            ang: pt.ang + v * 0.14 + (rng() - 0.5) * 0.12,
+            w: 0.8 + rng() * 1.1,
+            r: col[0],
+            g: col[1],
+            b: col[2],
+            a: (0.24 + rng() * 0.3) * (1 - u * 0.18),
+            sway: swayFactor * (0.2 + 0.8 * u),
+            phase: u * 2.4 + angle,
+            delay: 0.1 + u * 0.22
+          });
+
+          if (edgeDist > 0.84 && rng() < 0.42) {
+            put(GLOW, {
+              x: px,
+              y: py,
+              len: 5 + rng() * 8,
+              ang: pt.ang + v * 0.08,
+              w: 0.6,
+              r: 186,
+              g: 208,
+              b: 142,
+              a: 0.12,
+              sway: swayFactor * (0.2 + 0.8 * u),
+              phase: u * 2.4 + angle,
+              delay: 0.16 + u * 0.22
+            });
+          }
+        }
+      }
+
+      // Upright muted olive-green unopened lily bud (top right)
+      function addBud(rng, x, y, tiltAngle, length, width, swayFactor) {
+        const cosA = Math.cos(tiltAngle);
+        const sinA = Math.sin(tiltAngle);
+        const baseCol = [68, 84, 38];
+        const midCol = [108, 128, 60];
+        const tipCol = [164, 176, 114];
+        const blushCol = [198, 152, 158];
+
+        for (let i = 0; i < 520; i++) {
+          const u = rng();
+          const v = (rng() - 0.5) * 2;
+          const wProfile = width * Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 0.85);
+          const lx = u * length;
+          const ly = v * wProfile;
+
+          const rib = Math.abs(Math.sin((v * 1.5 + 0.5) * Math.PI));
+          const px = x + lx * cosA - ly * sinA;
+          const py = y + lx * sinA + ly * cosA;
+
+          let col = mixColor(baseCol, midCol, u * 0.6 + rib * 0.4);
+          if (u > 0.6) col = mixColor(col, tipCol, (u - 0.6) / 0.4);
+          if (u > 0.76 && rng() < 0.32) col = mixColor(col, blushCol, (u - 0.76) / 0.24);
+
+          put(BACK, {
+            x: px,
+            y: py,
+            len: 4 + rng() * 8.5,
+            ang: tiltAngle + v * 0.2 * (1 - u) + (rng() - 0.5) * 0.12,
+            w: 0.9 + rng() * 1.1,
+            r: col[0],
+            g: col[1],
+            b: col[2],
+            a: 0.32 + rng() * 0.34,
+            sway: swayFactor,
+            phase: 1.4 + u,
+            delay: 0.22 + u * 0.2
+          });
+
+          if (Math.abs(v) > 0.86 || u > 0.93) {
+            put(GLOW, {
+              x: px + (rng() - 0.5) * 2,
+              y: py + (rng() - 0.5) * 2,
+              len: 4 + rng() * 7,
+              ang: tiltAngle + v * 0.14,
+              w: 0.65,
+              r: 230,
+              g: 240,
+              b: 205,
+              a: 0.18,
+              sway: swayFactor,
+              phase: 1.4 + u,
+              delay: 0.28 + u * 0.18
+            });
+          }
+        }
+      }
+
+      // 3D-projected fibrous particle lily with curved lanceolate petals, speckles & wispy glowing edges
+      function addLily(rng, cfg) {
+        const {
+          cx, cy, scale,
+          yaw, pitch, roll,
+          wilted = false,
+          delayOffset = 0.3,
+          swayFactor = 1.0
+        } = cfg;
+
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+        const cosR = Math.cos(roll), sinR = Math.sin(roll);
+
+        function project(lx, ly, lz) {
+          let x1 = lx * cosR - ly * sinR;
+          let y1 = lx * sinR + ly * cosR;
+          let z1 = lz;
+          let y2 = y1 * cosP - z1 * sinP;
+          let z2 = y1 * sinP + z1 * cosP;
+          let x2 = x1;
+          let x3 = x2 * cosY + z2 * sinY;
+          let z3 = -x2 * sinY + z2 * cosY;
+          let y3 = y2;
+
+          const persp = 740 / (740 - z3 * 0.5);
+          return {
+            x: cx + x3 * persp,
+            y: cy + y3 * persp,
+            z: z3,
+            persp
+          };
+        }
+
+        // Authentic stargazer vs wilted palettes
+        const throatCol = wilted ? [174, 166, 98] : [192, 232, 68];
+        const midInnerCol = wilted ? [220, 182, 158] : [234, 38, 122];
+        const deepPinkCol = wilted ? [196, 138, 142] : [168, 14, 82];
+        const outerEdgeCol = wilted ? [242, 224, 200] : [255, 148, 202];
+        const speckleCol = wilted ? [126, 84, 78] : [58, 4, 28];
+        const rimGlowCol = wilted ? [246, 232, 214] : [255, 220, 240];
+
+        const petalCount = 6;
+        for (let p = 0; p < petalCount; p++) {
+          const isInner = p % 2 === 0;
+          const baseAzimuth = (p / petalCount) * Math.PI * 2 + (rng() - 0.5) * 0.1;
+          const pLen = scale * (isInner ? 1.04 : 0.96) * (0.94 + rng() * 0.1);
+          const pMaxW = scale * (isInner ? 0.34 : 0.28) * (wilted ? 0.78 : 1.0);
+          const recurve = wilted ? 0.65 : (isInner ? 0.36 : 0.48);
+          const rufflePhase = rng() * Math.PI * 2;
+          const ruffleFreq = 12 + rng() * 4;
+          const petalTwist = (rng() - 0.5) * 0.14;
+
+          // Smooth curved lanceolate lily petal geometry
+          function evalPetal(u, v) {
+            // Narrow at throat (u=0), lush rounded belly around u=0.45, graceful pointed tip at u=1
+            const belly = Math.pow(Math.sin(Math.pow(u, 0.88) * Math.PI), 0.76);
+            const widthVal = pMaxW * (0.08 * (1 - u) + 0.96 * belly);
+
+            // Subtle organic ruffled margin near edges
+            const edgeAmt = Math.max(0, Math.abs(v) - 0.62) / 0.38;
+            const ruffleW = Math.sin(u * ruffleFreq + rufflePhase) * 0.09 * pMaxW * edgeAmt * Math.sin(u * Math.PI);
+            const ruffleZ = Math.cos(u * ruffleFreq + rufflePhase) * 0.08 * pMaxW * edgeAmt * Math.sin(u * Math.PI);
+
+            // Radial projection from center + gentle recurved lily arch in Z
+            const rDist = pLen * (0.06 + 0.94 * u - 0.16 * recurve * u * u * u);
+            const zArch = pLen * (0.46 * Math.sin(u * Math.PI * 0.82) - 0.34 * recurve * u * u);
+            const cupZ = (1 - v * v) * pMaxW * 0.18 * Math.sin(u * Math.PI);
+
+            const w = v * widthVal + Math.sign(v) * ruffleW;
+            const droopY = wilted ? (u * u * scale * 0.58) : 0;
+
+            const az = baseAzimuth + petalTwist * u;
+            const ca = Math.cos(az);
+            const sa = Math.sin(az);
+            const lx = rDist * ca - w * sa;
+            const ly = rDist * sa + w * ca + droopY;
+            const lz = zArch + cupZ + ruffleZ;
+            return { lx, ly, lz };
+          }
+
+          const targetBucket = wilted ? BACK : PETALS;
+
+          // 1) Main fibrous petal body
+          const bodyCount = wilted ? 400 : 720;
+          for (let i = 0; i < bodyCount; i++) {
+            const u = Math.pow(rng(), 0.85);
+            const v = (rng() - 0.5) * 2;
+            const edgeAbs = Math.abs(v);
+
+            const pt0 = evalPetal(u, v);
+            const pt1 = evalPetal(Math.min(1, u + 0.032), v * 0.98);
+            const pr0 = project(pt0.lx, pt0.ly, pt0.lz);
+            const pr1 = project(pt1.lx, pt1.ly, pt1.lz);
+            const segAng = Math.atan2(pr1.y - pr0.y, pr1.x - pr0.x);
+
+            let col;
+            if (u < 0.24) {
+              const t = u / 0.24;
+              col = mixColor(throatCol, midInnerCol, Math.pow(t, 1.3));
+            } else {
+              const midRib = Math.max(0, 1 - edgeAbs * 1.4);
+              const basePink = mixColor(midInnerCol, deepPinkCol, midRib * 0.65);
+              col = mixColor(basePink, outerEdgeCol, Math.pow(edgeAbs, 1.7) * 0.72 + u * 0.16);
+            }
+
+            const jitter = (rng() - 0.5) * 18;
+            put(targetBucket, {
+              x: pr0.x,
+              y: pr0.y,
+              len: (4.5 + rng() * 9.5) * (scale / 140) * pr0.persp,
+              ang: segAng + (rng() - 0.5) * 0.16,
+              w: (0.9 + rng() * 1.2) * (scale / 145),
+              r: col[0] + jitter,
+              g: col[1] + jitter * 0.5,
+              b: col[2] + jitter * 0.7,
+              a: (wilted ? 0.28 : 0.36) + rng() * (wilted ? 0.22 : 0.3),
+              sway: swayFactor * (0.5 + 0.65 * u),
+              phase: baseAzimuth + u * 1.6,
+              delay: delayOffset + u * 0.26 + p * 0.024
+            });
+          }
+
+          // 2) Dark burgundy stargazer speckles / spots
+          const spotCount = wilted ? 22 : 76;
+          for (let s = 0; s < spotCount; s++) {
+            const u = 0.18 + rng() * 0.54;
+            const v = (rng() - 0.5) * 1.25 * (1 - (u - 0.18) * 0.5);
+            const pt = evalPetal(u, v);
+            const pr = project(pt.lx, pt.ly, pt.lz);
+            put(targetBucket, {
+              x: pr.x,
+              y: pr.y,
+              len: (2.0 + rng() * 2.6) * (scale / 140),
+              ang: rng() * Math.PI,
+              w: (1.6 + rng() * 2.0) * (scale / 140),
+              r: speckleCol[0],
+              g: speckleCol[1],
+              b: speckleCol[2],
+              a: wilted ? 0.42 : 0.72,
+              sway: swayFactor * (0.5 + 0.65 * u),
+              phase: baseAzimuth + u * 1.6,
+              delay: delayOffset + 0.15 + u * 0.22 + p * 0.024
+            });
+          }
+
+          // 3) Bright white & pale-pink wispy glowing fuzzy petal outlines
+          const rimCount = wilted ? 150 : 280;
+          for (let i = 0; i < rimCount; i++) {
+            const u = 0.08 + Math.pow(rng(), 0.85) * 0.92;
+            const side = rng() > 0.5 ? 1 : -1;
+            const v = side * (0.89 + rng() * 0.13);
+
+            const pt0 = evalPetal(u, v);
+            const pt1 = evalPetal(Math.min(1, u + 0.03), v);
+            const pr0 = project(pt0.lx, pt0.ly, pt0.lz);
+            const pr1 = project(pt1.lx, pt1.ly, pt1.lz);
+            const segAng = Math.atan2(pr1.y - pr0.y, pr1.x - pr0.x);
+
+            const wispSpread = (rng() - 0.5) * 4.5 * (scale / 145);
+            const isPureWhite = rng() > 0.42;
+            const col = isPureWhite ? [255, 250, 255] : rimGlowCol;
+
+            put(GLOW, {
+              x: pr0.x + wispSpread,
+              y: pr0.y + wispSpread,
+              len: (5.0 + rng() * 10.5) * (scale / 145) * pr0.persp,
+              ang: segAng + (rng() - 0.5) * 0.28,
+              w: (0.6 + rng() * 0.85) * (scale / 150),
+              r: col[0],
+              g: col[1],
+              b: col[2],
+              a: wilted ? 0.13 + rng() * 0.12 : 0.17 + rng() * 0.18,
+              sway: swayFactor * (0.55 + 0.65 * u),
+              phase: baseAzimuth + u * 1.6,
+              delay: delayOffset + 0.18 + u * 0.26 + p * 0.024
+            });
+          }
+
+          // Luminous chartreuse throat veins
+          if (!wilted) {
+            for (let i = 0; i < 36; i++) {
+              const u = rng() * 0.36;
+              const v = (rng() - 0.5) * 0.14;
+              const pt0 = evalPetal(u, v);
+              const pt1 = evalPetal(u + 0.04, v);
+              const pr0 = project(pt0.lx, pt0.ly, pt0.lz);
+              const pr1 = project(pt1.lx, pt1.ly, pt1.lz);
+              const segAng = Math.atan2(pr1.y - pr0.y, pr1.x - pr0.x);
+              put(GLOW, {
+                x: pr0.x,
+                y: pr0.y,
+                len: 5 + rng() * 7,
+                ang: segAng,
+                w: 0.9,
+                r: 215,
+                g: 248,
+                b: 110,
+                a: 0.18 * (1 - u / 0.4),
+                sway: swayFactor * 0.5,
+                phase: baseAzimuth,
+                delay: delayOffset + 0.15 + u * 0.2
+              });
+            }
+          }
+        }
+
+        // 4) Stamens (arching yellowish-green filaments + golden-amber pollen anthers)
+        const stamenCount = wilted ? 4 : 6;
+        for (let s = 0; s < stamenCount; s++) {
+          const az = (s / stamenCount) * Math.PI * 2 + 0.32 + (rng() - 0.5) * 0.2;
+          const stLen = scale * (wilted ? 0.44 : 0.64) * (0.9 + rng() * 0.18);
+          const spread = scale * (wilted ? 0.14 : 0.26);
+          const segs = 20;
+
+          let tipPr = null;
+          for (let i = 0; i <= segs; i++) {
+            const t = i / segs;
+            const lx = Math.cos(az) * spread * Math.sin(t * Math.PI * 0.72);
+            const ly = Math.sin(az) * spread * Math.sin(t * Math.PI * 0.72) + (wilted ? t * t * scale * 0.34 : 0);
+            const lz = stLen * t + 14 * Math.sin(t * Math.PI);
+            const pr = project(lx, ly, lz);
+            tipPr = pr;
+
+            const col = wilted
+              ? mixColor([144, 148, 86], [190, 178, 122], t)
+              : mixColor([148, 206, 62], [226, 246, 134], t);
+
+            put(STAMENS, {
+              x: pr.x,
+              y: pr.y,
+              len: 3.5 + rng() * 4,
+              ang: az + (rng() - 0.5) * 0.2,
+              w: 1.1 - t * 0.3,
+              r: col[0],
+              g: col[1],
+              b: col[2],
+              a: 0.58,
+              sway: swayFactor * (0.7 + 0.6 * t),
+              phase: az + t,
+              delay: delayOffset + 0.32 + t * 0.15
+            });
+          }
+
+          if (tipPr) {
+            const antherCol = wilted ? [168, 126, 84] : [214, 172, 68];
+            const antherGlow = wilted ? [220, 192, 146] : [255, 238, 144];
+            for (let k = 0; k < 14; k++) {
+              const off = (rng() - 0.5) * 9 * (scale / 145);
+              const px = tipPr.x + Math.cos(az + 1.2) * off + (rng() - 0.5) * 2.2;
+              const py = tipPr.y + Math.sin(az + 1.2) * off + (rng() - 0.5) * 2.2;
+              put(STAMENS, {
+                x: px,
+                y: py,
+                len: 2.8 + rng() * 3.0,
+                ang: az + 1.2,
+                w: 1.6 + rng() * 1.0,
+                r: antherCol[0],
+                g: antherCol[1],
+                b: antherCol[2],
+                a: 0.72,
+                sway: swayFactor * 1.25,
+                phase: az + 1,
+                delay: delayOffset + 0.46
+              });
+              if (k % 3 === 0) {
+                put(GLOW, {
+                  x: px,
+                  y: py,
+                  len: 3.8,
+                  ang: az + 1.2,
+                  w: 1.2,
+                  r: antherGlow[0],
+                  g: antherGlow[1],
+                  b: antherGlow[2],
+                  a: 0.28,
+                  sway: swayFactor * 1.25,
+                  phase: az + 1,
+                  delay: delayOffset + 0.48
+                });
+              }
+            }
+          }
+        }
+
+        // Luminous yellow-green throat core halo
+        if (!wilted) {
+          const corePr = project(0, 0, 10);
+          for (let i = 0; i < 42; i++) {
+            const a = rng() * Math.PI * 2;
+            const d = rng() * scale * 0.15;
+            put(GLOW, {
+              x: corePr.x + Math.cos(a) * d,
+              y: corePr.y + Math.sin(a) * d,
+              len: 3 + rng() * 5,
+              ang: a,
+              w: 1.4,
+              r: 208,
+              g: 248,
+              b: 102,
+              a: 0.2,
+              sway: swayFactor * 0.45,
+              phase: a,
+              delay: delayOffset + 0.2
+            });
+          }
+        }
+      }
+
+      function buildScene() {
+        CONN.groups.clear();
+        BACK.groups.clear();
+        PETALS.groups.clear();
+        GLOW.groups.clear();
+        STAMENS.groups.clear();
+
+        const rng = createRng(seed);
+
+        // 1. Horizontal glowing connecting streaks across the middle
+        addConnStreaks(rng);
+
+        // 2. Softly rendered olive-green stems
+        addStem(rng, [495, 935], [472, 740], [415, 560], [372, 375], 5.0, 2.9, 0.9);
+        addStem(rng, [502, 940], [458, 780], [405, 675], [352, 588], 4.6, 2.7, 0.8);
+        addStem(rng, [510, 935], [534, 760], [572, 600], [592, 456], 4.8, 2.8, 0.95);
+        addStem(rng, [522, 920], [582, 700], [650, 450], [696, 268], 4.0, 2.3, 1.15);
+        addStem(rng, [528, 930], [610, 790], [698, 682], [744, 650], 3.8, 2.3, 1.0);
+
+        // 3. Narrow pointed olive-green leaves behind and between the blooms
+        addLeaf(rng, [478, 775], -2.42, 215, 22, -38, 0.9);
+        addLeaf(rng, [465, 680], -2.68, 185, 19, -24, 0.85);
+        addLeaf(rng, [440, 560], -2.18, 165, 17, 22, 0.95);
+        addLeaf(rng, [535, 765], -0.78, 205, 21, 36, 0.9);
+        addLeaf(rng, [560, 640], -0.52, 175, 18, 26, 0.95);
+        addLeaf(rng, [618, 485], -0.92, 155, 16, 18, 1.05);
+        addLeaf(rng, [498, 520], -1.65, 170, 16, -18, 0.9);
+        addLeaf(rng, [548, 820], -1.05, 140, 15, 22, 0.7);
+
+        // 4. Upright unopened olive-green bud (top right)
+        addBud(rng, 694, 274, -1.28, 118, 24, 1.15);
+
+        // 5. Drooping / wilted lily (lower right) in pale yellowish-pink and cream
+        addLily(rng, {
+          cx: 748,
+          cy: 668,
+          scale: 122,
+          yaw: 0.42,
+          pitch: 0.78,
+          roll: 0.45,
+          wilted: true,
+          delayOffset: 0.28,
+          swayFactor: 0.95
+        });
+
+        // 6. Three blooming stargazer lilies
+        addLily(rng, {
+          cx: 374,
+          cy: 344,
+          scale: 158,
+          yaw: -0.24,
+          pitch: -0.20,
+          roll: -0.32,
+          wilted: false,
+          delayOffset: 0.34,
+          swayFactor: 1.05
+        });
+
+        addLily(rng, {
+          cx: 338,
+          cy: 586,
+          scale: 146,
+          yaw: -0.44,
+          pitch: 0.14,
+          roll: 0.38,
+          wilted: false,
+          delayOffset: 0.42,
+          swayFactor: 0.9
+        });
+
+        addLily(rng, {
+          cx: 594,
+          cy: 452,
+          scale: 154,
+          yaw: 0.32,
+          pitch: -0.08,
+          roll: 0.16,
+          wilted: false,
+          delayOffset: 0.38,
+          swayFactor: 1.0
+        });
+      }
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        canvas.style.width = w + 'px';
+        canvas.style.height = h + 'px';
+
+        const pad = Math.min(w, h) * 0.04;
+        const availW = w - pad * 2;
+        const availH = h - pad * 2;
+        viewScale = Math.min(availW / DESIGN_W, availH / DESIGN_H);
+        viewOffsetX = (w - DESIGN_W * viewScale) * 0.5;
+        viewOffsetY = (h - DESIGN_H * viewScale) * 0.5;
+      }
+
+      // Batched layer draw: 1 ctx.stroke() per quantized color/width group
+      function drawLayer(layer, time, progress, additive, alphaScale) {
+        ctx.globalCompositeOperation = additive ? 'lighter' : 'source-over';
+        const wind = motionEnabled ? Math.sin(time * 0.85) * 4.2 : 0;
+        const ptrX = pointer.active ? (pointer.x - 0.5) * 14 : 0;
+        const ptrY = pointer.active ? (pointer.y - 0.5) * 8 : 0;
+        const shimmer = motionEnabled && additive
+          ? 0.92 + 0.1 * Math.sin(time * 2.1)
+          : 1.0;
+
+        layer.groups.forEach((group) => {
+          const effAlpha = clamp(group.a * alphaScale * shimmer, 0, 1);
+          if (effAlpha < 0.008) return;
+
+          ctx.strokeStyle = `rgba(${group.r},${group.g},${group.b},${effAlpha.toFixed(3)})`;
+          ctx.lineWidth = Math.max(0.6, group.w * viewScale);
+          ctx.beginPath();
+
+          const items = group.items;
+          for (let i = 0; i < items.length; i++) {
+            const p = items[i];
+            let reveal = 1;
+            if (progress < 1.0) {
+              const localT = (progress - p.delay) / 0.24;
+              if (localT <= 0) continue;
+              reveal = localT >= 1 ? 1 : localT * localT * (3 - 2 * localT);
+            }
+
+            let sx = p.x;
+            let sy = p.y;
+            if (motionEnabled) {
+              const s = p.sway;
+              sx += (Math.sin(time * 1.15 + p.phase) * 2.6 + wind) * s + ptrX * s * 0.45;
+              sy += Math.cos(time * 0.92 + p.phase * 1.3) * 1.6 * s + ptrY * s * 0.35;
+            }
+
+            const x = viewOffsetX + sx * viewScale;
+            const y = viewOffsetY + sy * viewScale;
+            const halfL = p.len * 0.5 * viewScale * (0.4 + 0.6 * reveal);
+            const dx = Math.cos(p.ang) * halfL;
+            const dy = Math.sin(p.ang) * halfL;
+
+            ctx.moveTo(x - dx, y - dy);
+            ctx.lineTo(x + dx, y + dy);
+          }
+
+          ctx.stroke();
+        });
+      }
+
+      function render(now) {
+        if (!lastTime) lastTime = now;
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        if (motionEnabled) {
+          elapsedTime += dt;
+        }
+        if (isReplaying) {
+          bloomProgress = Math.min(1.0, bloomProgress + dt * 0.36);
+          if (bloomProgress >= 1.0) {
+            isReplaying = false;
+          }
+        }
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+        ctx.lineCap = 'round';
+
+        // Subtle atmospheric radial glow behind the main lily cluster
+        const glowX = viewOffsetX + 490 * viewScale;
+        const glowY = viewOffsetY + 470 * viewScale;
+        const grad = ctx.createRadialGradient(
+          glowX, glowY, 10 * viewScale,
+          glowX, glowY, 390 * viewScale
+        );
+        grad.addColorStop(0, `rgba(125, 18, 66, ${(0.11 * glowMultiplier).toFixed(3)})`);
+        grad.addColorStop(0.55, `rgba(42, 16, 32, ${(0.05 * glowMultiplier).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+        drawLayer(CONN, elapsedTime, bloomProgress, true, 0.9 * glowMultiplier);
+        drawLayer(BACK, elapsedTime, bloomProgress, false, 1.0);
+        drawLayer(PETALS, elapsedTime, bloomProgress, false, 1.0);
+        drawLayer(GLOW, elapsedTime, bloomProgress, true, 0.95 * glowMultiplier);
+        drawLayer(STAMENS, elapsedTime, bloomProgress, false, 1.0);
+
+        animId = requestAnimationFrame(render);
+      }
+
+      btnReplay.addEventListener('click', () => {
+        bloomProgress = 0.0;
+        isReplaying = true;
+      });
+
+      btnMotion.addEventListener('click', () => {
+        motionEnabled = !motionEnabled;
+        btnMotion.textContent = motionEnabled ? 'Sway: On' : 'Sway: Off';
+        btnMotion.classList.toggle('active', motionEnabled);
+      });
+
+      btnVariation.addEventListener('click', () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        buildScene();
+        bloomProgress = 0.0;
+        isReplaying = true;
+      });
+
+      glowRange.addEventListener('input', (e) => {
+        glowMultiplier = parseFloat(e.target.value) || 1.0;
+      });
+
+      btnSave.addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.download = 'coded-lilies.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      });
+
+      btnToggleUI.addEventListener('click', () => {
+        uiVisible = !uiVisible;
+        controlsBar.classList.toggle('hidden-bar', !uiVisible);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        pointer.x = e.clientX / Math.max(1, window.innerWidth);
+        pointer.y = e.clientY / Math.max(1, window.innerHeight);
+        pointer.active = true;
+      });
+
+      canvas.addEventListener('pointerleave', () => {
+        pointer.active = false;
+      });
+
+      window.addEventListener('resize', resize);
+
+      resize();
+      buildScene();
+      if (animId) cancelAnimationFrame(animId);
+      animId = requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
